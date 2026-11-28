@@ -66,12 +66,30 @@
     .add { width: 100%; background: #d96b0d; color: white;
       border: none; font-weight: bold; }
     .add:hover { background: #bb5705; }
+    #strategy .ai-grid, #strategy .ai-players > div {
+      display: grid; gap: 8px; grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+      margin: 8px 0 12px;
+    }
+    #strategy label { display: block; }
+    #strategy label > :is(select, input:not([type=checkbox])) {
+      display: block; width: 100%; min-height: 44px; margin-top: 4px; padding: 8px;
+      border: 1px solid #b9c5bd; border-radius: 8px; font: inherit; color: inherit;
+    }
+    #strategy label.ai-check { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+    #strategy input[type=checkbox] { width: 20px; height: 20px; flex-shrink: 0; }
+    #strategy fieldset { margin: 12px 0; min-width: 0; border: 1px solid #dce2d9; border-radius: 8px; }
+    #strategy summary { cursor: pointer; min-height: 44px; padding: 10px 0; }
+    #strategy canvas, #strategy img { display: block; width: 100%; height: auto; }
+    #ai-map { background: #e4f1f2; border-radius: 8px; margin-top: 8px; }
+    #ai-results details { border-top: 1px solid #dce2d9; padding: 0 8px; }
+    #ai-status:empty, #ai-warnings:empty { display: none; }
   </style>
 </head>
 <body>
   <main>
     <h1>🎲 カタン期待値</h1>
     <p class="muted">配置と貿易港を登録し、資源の獲得量を比較します。</p>
+    <p><a href="./classic/index.html">旧版の期待値計算を開く</a></p>
     <label class="count-label">プレイヤー人数
       <select id="player-count">
         <option value="3">3人</option><option value="4">4人</option>
@@ -98,6 +116,87 @@
     <p class="muted">港は交換比率を記録するための項目です。資源の獲得期待値には影響しません。</p>
     <p class="muted">盗賊の影響は含みません。7は資源を生産しないため選択肢から除外しています。</p>
     <p class="muted">赤の入力はサンプルです。この確認版では、再読み込みすると全員の入力がリセットされます。</p>
+    <section class="card" id="strategy" aria-labelledby="ai-title">
+      <h2 id="ai-title">盤面写真とAI戦略</h2>
+      <p>写真から読み取った盤面、または手入力した盤面を使って、出目ごとの推奨行動を表示します。</p>
+      <div class="ai-grid">
+        <label>利用トークン<input id="ai-token" type="password" autocomplete="off"></label>
+        <label>プレイヤー人数
+          <select id="ai-count"><option>3</option><option>4</option><option>5</option><option>6</option></select>
+        </label>
+        <label>盤面写真<input id="ai-photo" type="file" accept="image/jpeg,image/png,image/webp"></label>
+      </div>
+      <p>盤面全体が入るよう、上から撮影してください。写真はJPEG・PNG・WebP、5 MB以下です。</p>
+      <div class="toolbar">
+        <button type="button" id="ai-recognize">写真を認識する</button>
+        <button type="button" id="ai-start">手入力で盤面を作る</button>
+      </div>
+      <details id="ai-preview" hidden>
+        <summary>元の写真を表示</summary>
+        <img id="ai-photo-img" alt="確認用の盤面写真">
+      </details>
+      <p id="ai-status" role="status" aria-live="polite"></p>
+      <div id="ai-editor" hidden>
+        <h3>盤面の確認と修正</h3>
+        <p>上の行はA、各行の左端は1です。編集する項目と位置を選び、位置ごとに保存してください。地図をタップしても位置を選べます。</p>
+        <ul id="ai-warnings"></ul>
+        <div class="ai-grid">
+          <label>編集する項目
+            <select id="ai-mode">
+              <option value="tiles">タイル</option><option value="buildings">建物</option>
+              <option value="roads">街道</option><option value="ports">貿易港</option>
+              <option value="robber">盗賊</option>
+            </select>
+          </label>
+          <label>位置<select id="ai-position"></select></label>
+        </div>
+        <canvas id="ai-map" width="640" height="470" aria-label="盤面図。位置は上の選択欄でも指定できます。"></canvas>
+        <p id="ai-placement" aria-live="polite"></p>
+        <div class="ai-grid" id="ai-fields"></div>
+        <div class="toolbar">
+          <button type="button" id="ai-apply">この位置に保存</button>
+          <button type="button" id="ai-remove">この位置を空にする</button>
+        </div>
+        <form id="ai-form">
+          <label class="ai-check">
+            <input type="checkbox" id="ai-confirmed" required>
+            全タイル・建物・街道・港・盗賊と空き位置を確認しました
+          </label>
+          <fieldset>
+            <legend>プレイヤーと手番</legend>
+            <div id="ai-players" class="ai-players"></div>
+            <div class="ai-grid">
+              <label>自分の色<select id="ai-me"></select></label>
+              <label>サイコロを振るプレイヤー<select id="ai-turn"></select></label>
+            </div>
+          </fieldset>
+          <fieldset>
+            <legend>自分の資源カード</legend>
+            <div class="ai-grid" id="ai-resources"></div>
+          </fieldset>
+          <fieldset>
+            <legend>自分の発展カード</legend>
+            <div class="ai-grid" id="ai-development"></div>
+            <label class="ai-check"><input type="checkbox" id="ai-knight"> 出目の処理後に使える騎士カードがある</label>
+          </fieldset>
+          <fieldset>
+            <legend>山札と銀行</legend>
+            <label>発展カードの山札残数
+              <input type="number" id="ai-deck" min="0" max="100" step="1" inputmode="numeric">
+            </label>
+            <p>銀行の資源在庫が空欄の場合、その資源は在庫が足りると仮定して期待値を計算します。銀行との交換候補には在庫が確認できる資源を使います。</p>
+            <div class="ai-grid" id="ai-bank"></div>
+          </fieldset>
+          <fieldset>
+            <legend>7が出たときの捨て札</legend>
+            <p>資源が8枚以上ある場合、捨てる内訳を任意で入力できます。</p>
+            <div class="ai-grid" id="ai-discard"></div>
+          </fieldset>
+          <button class="add" type="submit" id="ai-analyze">出目別に分析する</button>
+        </form>
+        <div id="ai-results" aria-live="polite"></div>
+      </div>
+    </section>
   </main>
   <script>
     const resources = ['材木', 'れんが', '小麦', '羊', '石'];
@@ -328,5 +427,6 @@
     renderLegend();
     renderBuildings();
   </script>
+  <script src="./strategy.js" defer></script>
 </body>
 </html>
